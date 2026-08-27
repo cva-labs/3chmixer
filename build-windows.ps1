@@ -17,7 +17,7 @@ if ($cmakeCommand) {
 & $cmake -S $PSScriptRoot -B "$PSScriptRoot/build" -G $generator -A x64
 & $cmake --build "$PSScriptRoot/build" --config Release
 
-$exe = Join-Path $PSScriptRoot 'build/VST3PlayerHost_artefacts/Release/VST3 Player Host.exe'
+$exe = Join-Path $PSScriptRoot 'build/ThreeChannelVSTMixer_artefacts/Release/3ch VST Mixer.exe'
 if (Test-Path -LiteralPath $exe) {
     Write-Host "Build complete: $exe"
 } else {

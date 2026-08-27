@@ -16,18 +16,18 @@ jobs:
         run: cmake -S . -B build -G "Visual Studio 17 2022" -A x64
 
       - name: Build Release
-        run: cmake --build build --config Release --parallel 4
+        run: cmake --build build --config Release --target ThreeChannelVSTMixer --parallel 4
 
       - name: Package application
         shell: pwsh
         run: |
-          $output = "build/VST3PlayerHost_artefacts/Release/VST3 Player Host.exe"
+          $output = "build/ThreeChannelVSTMixer_artefacts/Release/3ch VST Mixer.exe"
           if (-not (Test-Path -LiteralPath $output)) { throw "Application was not generated: $output" }
-          Compress-Archive -LiteralPath $output -DestinationPath "VST3-Player-Host-Windows-x64.zip" -Force
+          Compress-Archive -LiteralPath $output -DestinationPath "3ch-VST-Mixer-Windows-x64.zip" -Force
 
       - name: Upload Windows application
         uses: actions/upload-artifact@v4
         with:
-          name: VST3-Player-Host-Windows-x64
-          path: VST3-Player-Host-Windows-x64.zip
+          name: 3ch-VST-Mixer-Windows-x64
+          path: 3ch-VST-Mixer-Windows-x64.zip
           if-no-files-found: error

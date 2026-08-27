@@ -19,17 +19,17 @@ jobs:
             -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
 
       - name: Build Release
-        run: cmake --build build-macos --config Release --parallel 4
+        run: cmake --build build-macos --config Release --target ThreeChannelVSTMixer --parallel 4
 
       - name: Ad-hoc sign and package
         run: |
-          APP="build-macos/VST3PlayerHost_artefacts/Release/VST3 Player Host.app"
+          APP="build-macos/ThreeChannelVSTMixer_artefacts/Release/3ch VST mixer.app"
           codesign --force --deep --sign - "$APP"
-          ditto -c -k --sequesterRsrc --keepParent "$APP" VST3-Player-Host-macOS-Universal.zip
+          ditto -c -k --sequesterRsrc --keepParent "$APP" 3ch-VST-Mixer-macOS-Universal.zip
 
       - name: Upload macOS application
         uses: actions/upload-artifact@v4
         with:
-          name: VST3-Player-Host-macOS-Universal
-          path: VST3-Player-Host-macOS-Universal.zip
+          name: 3ch-VST-Mixer-macOS-Universal
+          path: 3ch-VST-Mixer-macOS-Universal.zip
           if-no-files-found: error

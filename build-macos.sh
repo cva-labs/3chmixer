@@ -9,7 +9,7 @@ cmake -S "$ROOT" -B "$BUILD" -G Xcode \
   -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
 cmake --build "$BUILD" --config Release --parallel 4
 
-APP="$BUILD/VST3PlayerHost_artefacts/Release/VST3 Player Host.app"
+APP="$BUILD/ThreeChannelVSTMixer_artefacts/Release/3ch VST mixer.app"
 codesign --force --deep --sign - "$APP"
-ditto -c -k --sequesterRsrc --keepParent "$APP" "$ROOT/VST3-Player-Host-macOS-Universal.zip"
-echo "Build complete: $ROOT/VST3-Player-Host-macOS-Universal.zip"
+ditto -c -k --sequesterRsrc --keepParent "$APP" "$ROOT/3ch-VST-Mixer-macOS-Universal.zip"
+echo "Build complete: $ROOT/3ch-VST-Mixer-macOS-Universal.zip"

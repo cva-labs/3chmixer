@@ -1,22 +1,15 @@
 # Changelog
 
-All notable changes to VST3 Player Host are documented in this file.
+All notable changes to 3ch VST mixer are documented in this file.
 
-## [1.1.0] - 2026-08-22
+## [1.0.0] - 2026-08-27
 
 ### Added
 
-- Enabled native MP3 decoding in JUCE builds.
-- Added Windows Media Foundation decoding for AAC, M4A and MP4 audio.
-- Added content-based detection for MP4/AAC files incorrectly named with an `.mp3` extension.
-- Added `.aac`, `.m4a` and `.mp4` support to the file picker and drag-and-drop target.
-- Added drag-and-drop insert reordering. Dropping onto an occupied insert swaps both plug-ins while preserving their state and bypass settings.
-
-### Fixed
-
-- Replaced corrupted audio-file error text with readable diagnostic messages.
-- Fixed failure to load valid MP3 files in builds where the JUCE MP3 decoder was not enabled.
-
-## [1.0.0] - 2026-08-21
-
-- Initial public release for Windows x64 and macOS Universal.
+- Three input channels and a stereo master bus.
+- Four VST3 inserts on every channel and the master bus.
+- Audio, MIDI and live-input routing with hardware MIDI support.
+- Per-channel gain, three-band RBJ EQ, volume, mute and level metering.
+- Master stereo meters, overload indication and mono monitoring.
+- VST3 scanning, plug-in editors and preset storage including loaded MIDI files.
+- Resizable CVA Labs front panel.
