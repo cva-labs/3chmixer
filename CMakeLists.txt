@@ -27,8 +27,8 @@ juce_add_gui_app(ThreeChannelVSTMixer
     PRODUCT_NAME "3ch VST mixer"
     COMPANY_NAME "CVA Labs"
     BUNDLE_ID "com.cvalabs.3chvstmixer"
-    ICON_BIG Assets/vst3-player-host-icon.png
-    ICON_SMALL Assets/vst3-player-host-icon.png)
+    ICON_BIG Assets/3ch-vst-mixer-icon-128.png
+    ICON_SMALL Assets/3ch-vst-mixer-icon-128.png)
 
 juce_add_binary_data(MixerAssets
     SOURCES
