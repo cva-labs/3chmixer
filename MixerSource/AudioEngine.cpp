@@ -303,10 +303,12 @@ void AudioEngine::getNextAudioBlock(const juce::AudioSourceChannelInfo& info)
         updatePeak(inputPeaks[channel], peak);
         if (peak >= 1.0f) inputOverload.store(true);
     }
-    midi.clear();
-    midiCollector.removeNextBlockOfMessages(midi, info.numSamples);
+    liveMidi.clear();
+    playerMidi.clear();
+    emptyMidi.clear();
+    midiCollector.removeNextBlockOfMessages(liveMidi, info.numSamples);
     if (midiKeyboardState != nullptr)
-        midiKeyboardState->processNextMidiBuffer(midi, 0, info.numSamples, true);
+        midiKeyboardState->processNextMidiBuffer(liveMidi, 0, info.numSamples, true);
 
     bool hasHeldLiveNote = false;
     if (midiKeyboardState != nullptr)
@@ -349,7 +351,7 @@ void AudioEngine::getNextAudioBlock(const juce::AudioSourceChannelInfo& info)
                     const int eventOffset = blockOffset
                         + juce::jlimit(0, segmentSamples - 1,
                                       juce::roundToInt((eventTime - midiPosition) * currentSampleRate));
-                    midi.addEvent(event->message, eventOffset);
+                    playerMidi.addEvent(event->message, eventOffset);
                 }
                 ++nextMidiEvent;
             }
@@ -381,7 +383,8 @@ void AudioEngine::getNextAudioBlock(const juce::AudioSourceChannelInfo& info)
     else if (hostIsPlaying)
         hostPositionSeconds += info.numSamples / currentSampleRate;
 
-    const auto processInsert = [&](juce::AudioBuffer<float>& buffer, int slot)
+    const auto processInsert = [&](juce::AudioBuffer<float>& buffer, int slot,
+                                   const juce::MidiBuffer& sourceMidi)
     {
         auto& insert = inserts[slot];
         if (insert.plugin == nullptr || insert.bypassed)
@@ -389,7 +392,7 @@ void AudioEngine::getNextAudioBlock(const juce::AudioSourceChannelInfo& info)
 
         // Plugins are allowed to consume or rewrite their MIDI buffer. Give every insert
         // an independent copy so an earlier plugin cannot remove a held note for a later one.
-        juce::MidiBuffer pluginMidi(midi);
+        juce::MidiBuffer pluginMidi(sourceMidi);
         const int pluginChannels = juce::jmax(2,
                                               insert.plugin->getTotalNumInputChannels(),
                                               insert.plugin->getTotalNumOutputChannels());
@@ -423,11 +426,16 @@ void AudioEngine::getNextAudioBlock(const juce::AudioSourceChannelInfo& info)
         buffer.clear();
 
         auto mode = (ChannelInput) channelInputs[mixerChannel].load();
+        const juce::MidiBuffer* channelMidi = &emptyMidi;
         switch (mode)
         {
             case ChannelInput::player:
                 for (int side = 0; side < 2; ++side)
                     buffer.copyFrom(side, 0, playerBuffer, side, 0, info.numSamples);
+                channelMidi = &playerMidi;
+                break;
+            case ChannelInput::midiInput:
+                channelMidi = &liveMidi;
                 break;
             case ChannelInput::liveLeft:
                 for (int side = 0; side < 2; ++side)
@@ -447,7 +455,7 @@ void AudioEngine::getNextAudioBlock(const juce::AudioSourceChannelInfo& info)
         buffer.applyGain(juce::Decibels::decibelsToGain(channelInputGainDb[mixerChannel].load()));
 
         for (int insert = 0; insert < insertsPerChannel; ++insert)
-            processInsert(buffer, channelInsertSlot(mixerChannel, insert));
+            processInsert(buffer, channelInsertSlot(mixerChannel, insert), *channelMidi);
 
         const float eqValues[3] { channelLowDb[mixerChannel].load(),
                                   channelMidDb[mixerChannel].load(),
@@ -490,7 +498,7 @@ void AudioEngine::getNextAudioBlock(const juce::AudioSourceChannelInfo& info)
         masterBuffer.setSize(2, info.numSamples, false, false, true);
         for (int side = 0; side < 2; ++side)
             masterBuffer.copyFrom(side, 0, *info.buffer, side, info.startSample, info.numSamples);
-        processInsert(masterBuffer, masterInsertSlot(insert));
+        processInsert(masterBuffer, masterInsertSlot(insert), emptyMidi);
         for (int side = 0; side < 2; ++side)
             info.buffer->copyFrom(side, info.startSample, masterBuffer, side, 0, info.numSamples);
     }

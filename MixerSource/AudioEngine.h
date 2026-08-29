@@ -6,7 +6,8 @@
 class AudioEngine final : public juce::AudioSource
 {
 public:
-    enum class ChannelInput { off, player, liveLeft, liveRight, liveStereo };
+    // Keep the existing values stable because presets store this selection by ID.
+    enum class ChannelInput { off, player, liveLeft, liveRight, liveStereo, midiInput };
     static constexpr int numChannels = 3;
     static constexpr int insertsPerChannel = 4;
     static constexpr int masterInserts = 4;
@@ -98,7 +99,7 @@ private:
     juce::AudioBuffer<float> workBuffer;
     juce::AudioBuffer<float> playerBuffer, liveBuffer, masterBuffer;
     juce::AudioBuffer<float> channelBuffers[numChannels];
-    juce::MidiBuffer midi;
+    juce::MidiBuffer liveMidi, playerMidi, emptyMidi;
     juce::MidiMessageCollector midiCollector;
     HostPlayHead hostPlayHead { *this };
     juce::MidiKeyboardState* midiKeyboardState = nullptr;

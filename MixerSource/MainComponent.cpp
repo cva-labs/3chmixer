@@ -621,17 +621,27 @@ MainComponent::MainComponent()
     for (int channel = 0; channel < AudioEngine::numChannels; ++channel)
     {
         auto& input = channelInputBoxes[channel];
-        input.addItemList({ "Off", "Player", "Input L", "Input R", "Input Stereo" }, 1);
+        // Explicit IDs preserve compatibility with presets made before MIDI Input
+        // was available, while keeping the two player sources next to each other.
+        input.addItem("Off", 1);
+        input.addItem("Player", 2);
+        input.addItem("MIDI Input", 6);
+        input.addSeparator();
+        input.addItem("Input L", 3);
+        input.addItem("Input R", 4);
+        input.addItem("Input Stereo", 5);
         input.setSelectedId(channel == 0 ? 2 : channel + 2, juce::dontSendNotification);
         input.onChange = [this, channel]
         {
-            static constexpr AudioEngine::ChannelInput modes[] {
-                AudioEngine::ChannelInput::off, AudioEngine::ChannelInput::player,
-                AudioEngine::ChannelInput::liveLeft, AudioEngine::ChannelInput::liveRight,
-                AudioEngine::ChannelInput::liveStereo
-            };
-            const int index = juce::jlimit(0, 4, channelInputBoxes[channel].getSelectedId() - 1);
-            engine.setChannelInput(channel, modes[index]);
+            switch (channelInputBoxes[channel].getSelectedId())
+            {
+                case 2: engine.setChannelInput(channel, AudioEngine::ChannelInput::player); break;
+                case 3: engine.setChannelInput(channel, AudioEngine::ChannelInput::liveLeft); break;
+                case 4: engine.setChannelInput(channel, AudioEngine::ChannelInput::liveRight); break;
+                case 5: engine.setChannelInput(channel, AudioEngine::ChannelInput::liveStereo); break;
+                case 6: engine.setChannelInput(channel, AudioEngine::ChannelInput::midiInput); break;
+                default: engine.setChannelInput(channel, AudioEngine::ChannelInput::off); break;
+            }
         };
         addAndMakeVisible(input);
 
@@ -919,7 +929,7 @@ void MainComponent::paint(juce::Graphics& g)
     g.drawText("FREE", 1260, 62, 104, 48, juce::Justification::centred);
     g.setColour(juce::Colour(0xffd8dcda));
     g.setFont(juce::FontOptions(17.0f).withName("Bahnschrift"));
-    g.drawText("v1.0.0", 1395, 58, 100, 56, juce::Justification::centred);
+    g.drawText("v1.1.0", 1395, 58, 100, 56, juce::Justification::centred);
 
     const auto panel = [&](juce::Rectangle<float> r)
     {
