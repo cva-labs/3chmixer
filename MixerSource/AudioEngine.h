@@ -2,6 +2,7 @@
 #pragma once
 
 #include <JuceHeader.h>
+#include <vector>
 
 class AudioEngine final : public juce::AudioSource
 {
@@ -95,6 +96,7 @@ private:
     juce::File currentAudioFile;
     juce::AudioTransportSource transport;
     Insert inserts[numInserts];
+    std::vector<std::unique_ptr<juce::AudioPluginInstance>> retiredPlugins;
     mutable juce::CriticalSection processLock;
     juce::AudioBuffer<float> workBuffer;
     juce::AudioBuffer<float> playerBuffer, liveBuffer, masterBuffer;

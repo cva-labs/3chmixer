@@ -236,6 +236,13 @@ AudioEngine::~AudioEngine()
 {
     transport.setSource(nullptr);
     releaseResources();
+
+    // Cleared VST3 instances have already been removed from the real-time path
+    // and released. Some native editors deadlock during a second teardown at
+    // process exit, so let the OS reclaim these quarantined objects on exit.
+    for (auto& plugin : retiredPlugins)
+        plugin.release();
+    retiredPlugins.clear();
 }
 
 void AudioEngine::prepareToPlay(int blockSize, double sampleRate)
@@ -854,13 +861,21 @@ void AudioEngine::loadPlugin(int slot, const juce::PluginDescription& descriptio
             writePluginDiagnostic(instance->getName() + " | prepare completed | in="
                                   + juce::String(instance->getTotalNumInputChannels())
                                   + " out=" + juce::String(instance->getTotalNumOutputChannels()));
+            std::unique_ptr<juce::AudioPluginInstance> retiredPlugin;
             {
                 const juce::ScopedLock lock(processLock);
-                if (inserts[slot].plugin != nullptr)
-                    inserts[slot].plugin->releaseResources();
+                retiredPlugin = std::move(inserts[slot].plugin);
                 inserts[slot].plugin = std::move(instance);
                 inserts[slot].bypassed = false;
                 inserts[slot].firstProcessPending = true;
+            }
+
+            if (retiredPlugin != nullptr)
+            {
+                retiredPlugin->setPlayHead(nullptr);
+                retiredPlugin->suspendProcessing(true);
+                retiredPlugin->releaseResources();
+                retiredPlugins.push_back(std::move(retiredPlugin));
             }
             completion({});
         });
@@ -869,9 +884,22 @@ void AudioEngine::loadPlugin(int slot, const juce::PluginDescription& descriptio
 void AudioEngine::clearPlugin(int slot)
 {
     if (!juce::isPositiveAndBelow(slot, numInserts)) return;
-    const juce::ScopedLock lock(processLock);
-    if (inserts[slot].plugin != nullptr) inserts[slot].plugin->releaseResources();
-    inserts[slot].plugin.reset();
+
+    std::unique_ptr<juce::AudioPluginInstance> retiredPlugin;
+    {
+        const juce::ScopedLock lock(processLock);
+        retiredPlugin = std::move(inserts[slot].plugin);
+        inserts[slot].bypassed = false;
+        inserts[slot].firstProcessPending = false;
+    }
+
+    if (retiredPlugin != nullptr)
+    {
+        retiredPlugin->setPlayHead(nullptr);
+        retiredPlugin->suspendProcessing(true);
+        retiredPlugin->releaseResources();
+        retiredPlugins.push_back(std::move(retiredPlugin));
+    }
 }
 
 void AudioEngine::setPluginBypassed(int slot, bool bypassed)

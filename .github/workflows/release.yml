@@ -1,0 +1,91 @@
+name: Release Windows and macOS
+
+on:
+  push:
+    tags: [ "v*" ]
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure Windows x64
+        run: cmake -S . -B build -G "Visual Studio 17 2022" -A x64
+      - name: Build Release
+        run: cmake --build build --config Release --target ThreeChannelVSTMixer --parallel 4
+      - name: Package
+        shell: pwsh
+        run: |
+          $output = "build/ThreeChannelVSTMixer_artefacts/Release/3ch VST mixer.exe"
+          if (-not (Test-Path -LiteralPath $output)) { throw "Application was not generated: $output" }
+          Compress-Archive -LiteralPath $output -DestinationPath "3ch-VST-Mixer-${{ github.ref_name }}-Windows-x64.zip" -Force
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-windows
+          path: 3ch-VST-Mixer-${{ github.ref_name }}-Windows-x64.zip
+
+  macos:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure macOS Universal
+        run: |
+          cmake -S . -B build-macos -G Xcode \
+            -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
+      - name: Build Release
+        run: cmake --build build-macos --config Release --target ThreeChannelVSTMixer --parallel 4
+      - name: Ad-hoc sign and package
+        run: |
+          APP="build-macos/ThreeChannelVSTMixer_artefacts/Release/3ch VST mixer.app"
+          codesign --force --deep --sign - "$APP"
+          ditto -c -k --sequesterRsrc --keepParent "$APP" "3ch-VST-Mixer-${{ github.ref_name }}-macOS-Universal.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-macos
+          path: 3ch-VST-Mixer-${{ github.ref_name }}-macOS-Universal.zip
+
+  publish:
+    needs: [ windows, macos ]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          path: release-assets
+          merge-multiple: true
+      - name: Prepare release notes from changelog
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          python3 - "$VERSION" <<'PY'
+          import pathlib
+          import sys
+
+          version = sys.argv[1]
+          lines = pathlib.Path("CHANGELOG.md").read_text(encoding="utf-8").splitlines()
+          start = next(i for i, line in enumerate(lines) if line.startswith(f"## {version}")) + 1
+          end = next((i for i in range(start, len(lines)) if lines[i].startswith("## ")), len(lines))
+          pathlib.Path("release-notes.md").write_text("\n".join(lines[start:end]).strip() + "\n", encoding="utf-8")
+          PY
+          test -s release-notes.md
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release edit "$GITHUB_REF_NAME" \
+              --title "3ch VST mixer ${GITHUB_REF_NAME#v}" \
+              --notes-file release-notes.md \
+              --draft=false \
+              --prerelease=false \
+              --target "$GITHUB_SHA"
+            gh release upload "$GITHUB_REF_NAME" release-assets/*.zip --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" release-assets/*.zip \
+              --title "3ch VST mixer ${GITHUB_REF_NAME#v}" \
+              --notes-file release-notes.md
+          fi

@@ -612,7 +612,13 @@ MainComponent::MainComponent()
         insertButtons[i].onContextMenu = [this, i] { showInsertContextMenu(i); };
         pluginSelectors[i].onClick = [this, i] { showPluginMenu(i); };
         bypassButtons[i].onClick = [this, i] { engine.setPluginBypassed(i, bypassButtons[i].getToggleState()); };
-        clearButtons[i].onClick = [this, i] { pluginWindows[i].reset(); engine.clearPlugin(i); refreshInsert(i); };
+        clearButtons[i].onClick = [safeThis = juce::Component::SafePointer<MainComponent> (this), i]
+        {
+            juce::MessageManager::callAsync ([safeThis, i]
+            {
+                if (safeThis != nullptr) safeThis->clearInsert(i);
+            });
+        };
         refreshInsert(i);
         bypassButtons[i].setVisible(false);
         clearButtons[i].setVisible(false);
@@ -766,6 +772,9 @@ MainComponent::~MainComponent()
         pluginFolderCheckThread->stopThread(3000);
         pluginFolderCheckThread.reset();
     }
+    for (auto& window : retiredPluginWindows)
+        window.release();
+    retiredPluginWindows.clear();
     for (auto& window : pluginWindows)
         window.reset();
     for (auto& selector : pluginSelectors)
@@ -882,6 +891,15 @@ void MainComponent::paint(juce::Graphics& g)
         drawMeter(846.0f, channelLevels[2]);
         drawMeter(1233.0f, masterLevels[0]);
         drawMeter(1296.0f, masterLevels[1]);
+
+        // Keep the visible version tied to the CMake project version and place
+        // it directly beside the baked "3ch VST mixer" title.
+        g.setColour(paletteWhite.withAlpha(0.82f));
+        g.setFont(juce::FontOptions(16.0f * sx).withName("Bahnschrift"));
+        g.drawText("v" + juce::String(ProjectInfo::versionString),
+                   juce::roundToInt(ox + 572.0f * sx), juce::roundToInt(oy + 20.0f * sy),
+                   juce::roundToInt(100.0f * sx), juce::roundToInt(45.0f * sy),
+                   juce::Justification::centredLeft);
         if (juce::isPositiveAndBelow(dragTargetSlot, AudioEngine::numInserts))
         {
             auto target = insertButtons[dragTargetSlot].getBounds()
@@ -929,7 +947,8 @@ void MainComponent::paint(juce::Graphics& g)
     g.drawText("FREE", 1260, 62, 104, 48, juce::Justification::centred);
     g.setColour(juce::Colour(0xffd8dcda));
     g.setFont(juce::FontOptions(17.0f).withName("Bahnschrift"));
-    g.drawText("v1.1.0", 1395, 58, 100, 56, juce::Justification::centred);
+    g.drawText("v" + juce::String(ProjectInfo::versionString), 1395, 58, 100, 56,
+               juce::Justification::centred);
 
     const auto panel = [&](juce::Rectangle<float> r)
     {
@@ -1244,10 +1263,9 @@ void MainComponent::itemDropped(const SourceDetails& details)
         return;
     }
 
-    // Editors point directly at their plugin instances, so close both before
-    // moving the instances to their new insert positions.
-    pluginWindows[sourceSlot].reset();
-    pluginWindows[targetSlot].reset();
+    // Each editor stays paired with the plugin instance that it owns while the
+    // two insert positions are exchanged.
+    std::swap(pluginWindows[sourceSlot], pluginWindows[targetSlot]);
     engine.swapInserts(sourceSlot, targetSlot);
     refreshInsert(sourceSlot);
     refreshInsert(targetSlot);
@@ -1380,9 +1398,7 @@ void MainComponent::showInsertContextMenu(int slot)
                            }
                            else if (result == clearId)
                            {
-                               safeThis->pluginWindows[slot].reset();
-                               safeThis->engine.clearPlugin(slot);
-                               safeThis->refreshInsert(slot);
+                               safeThis->clearInsert(slot);
                            }
                        });
 }
@@ -1393,7 +1409,8 @@ void MainComponent::loadSelectedPlugin(int slot, int pluginIndex)
     const auto description = scannedPlugins[static_cast<size_t>(pluginIndex)];
 
     const juce::Component::SafePointer<MainComponent> safeThis(this);
-    pluginWindows[slot].reset();
+    if (engine.getPlugin(slot) != nullptr)
+        clearInsert(slot);
     insertButtons[slot].setButtonText("Loading...");
     pluginSlotLoading[slot] = true;
     insertButtons[slot].setEnabled(false);
@@ -1813,7 +1830,7 @@ void MainComponent::loadRackPreset(const juce::var& preset)
 
     for (int slot = 0; slot < AudioEngine::numInserts; ++slot)
     {
-        pluginWindows[slot].reset();
+        clearInsert(slot);
         insertButtons[slot].setButtonText("Loading preset...");
         insertButtons[slot].setEnabled(false);
         safeThis->pluginSlotLoading[slot] = true;
@@ -1825,7 +1842,6 @@ void MainComponent::loadRackPreset(const juce::var& preset)
         const auto path = slotData["path"].toString();
         if (path.isEmpty())
         {
-            engine.clearPlugin(slot);
             finish(slot, {});
             continue;
         }
@@ -1920,6 +1936,24 @@ void MainComponent::refreshInsert(int slot)
     pluginSelectors[slot].setEnabled(!scannedPlugins.empty());
     bypassButtons[slot].setEnabled(loaded); clearButtons[slot].setEnabled(loaded);
     bypassButtons[slot].setToggleState(engine.isPluginBypassed(slot), juce::dontSendNotification);
+}
+
+void MainComponent::clearInsert(int slot)
+{
+    if (!juce::isPositiveAndBelow(slot, AudioEngine::numInserts)) return;
+
+    // Hide and quarantine the native editor before disconnecting its processor.
+    // Destroying some VST3 native windows from a Clear callback blocks JUCE's
+    // message loop, so both objects remain paired until process termination.
+    if (pluginWindows[slot] != nullptr)
+    {
+        pluginWindows[slot]->setVisible(false);
+        retiredPluginWindows.push_back(std::move(pluginWindows[slot]));
+    }
+
+    engine.clearPlugin(slot);
+    refreshInsert(slot);
+    repaint();
 }
 
 juce::String MainComponent::timeText(double seconds)
